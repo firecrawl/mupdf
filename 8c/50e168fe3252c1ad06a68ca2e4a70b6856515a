@@ -1,0 +1,19 @@
+source/pdf/pdf-page.c
+  s_e99be5471cc863::t_11d5ee5ba760ad 46-66,79-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "8c50e168fe3252c1ad06a68ca2e4a70b6856515a",
+  "prompts": {},
+  "sessions": {
+    "s_e99be5471cc863": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "051318a0-558e-4559-97a9-e641c322b8ac",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Abimael Martell <1450169+abimaelmartell@users.noreply.github.com>"
+    }
+  }
+}
