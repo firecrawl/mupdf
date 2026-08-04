@@ -43,6 +43,27 @@ pdf_set_page_tree_cache(fz_context *ctx, pdf_document *doc, int enabled)
 	}
 }
 
+static int
+pdf_count_pages_walk(fz_context *ctx, pdf_obj *node, pdf_cycle_list *cycle_up)
+{
+	pdf_cycle_list cycle;
+	pdf_obj *type = pdf_dict_get(ctx, node, PDF_NAME(Type));
+	if (pdf_name_eq(ctx, type, PDF_NAME(Pages)))
+	{
+		pdf_obj *kids = pdf_dict_get(ctx, node, PDF_NAME(Kids));
+		int i, n = pdf_array_len(ctx, kids);
+		int count = 0;
+		if (pdf_cycle(ctx, &cycle, cycle_up, node))
+			fz_throw(ctx, FZ_ERROR_FORMAT, "cycle in page tree");
+		for (i = 0; i < n; ++i)
+			count += pdf_count_pages_walk(ctx, pdf_array_get(ctx, kids, i), &cycle);
+		return count;
+	}
+	else if (pdf_name_eq(ctx, type, PDF_NAME(Page)))
+		return 1;
+	fz_throw(ctx, FZ_ERROR_FORMAT, "non-page object in page tree");
+}
+
 int
 pdf_count_pages(fz_context *ctx, pdf_document *doc)
 {
@@ -55,12 +76,17 @@ pdf_count_pages(fz_context *ctx, pdf_document *doc)
 		pages = doc->linear_page_count;
 	else
 		pages = pdf_to_int(ctx, pdf_dict_getp(ctx, pdf_trailer(ctx, doc), "Root/Pages/Count"));
-	if (pages < 0)
-		fz_throw(ctx, FZ_ERROR_FORMAT, "Invalid number of pages");
-	/* set an upper bound to cope with malicious /Count entries; as there
-	 * can't possibly be more pages than objects in the file! */
-	if (pages >= pdf_xref_len(ctx, doc))
-		fz_throw(ctx, FZ_ERROR_FORMAT, "Invalid number of pages");
+	/* A negative /Count, or one claiming more pages than the file has
+	 * objects, is broken (buggy generators, corruption) or malicious.
+	 * Don't trust it either way: count by walking the page tree, like
+	 * pdf_load_page_tree_imp does. The walk is cycle-protected and
+	 * bounded by the real object graph, so the concern the old bounds
+	 * check addressed (a huge /Count driving a huge allocation) does
+	 * not apply — and documents that are otherwise intact become
+	 * usable instead of failing outright. The page map loader's
+	 * existing self-heal then persists the corrected /Count. */
+	if (pages < 0 || pages >= pdf_xref_len(ctx, doc))
+		pages = pdf_count_pages_walk(ctx, pdf_dict_getp(ctx, pdf_trailer(ctx, doc), "Root/Pages"), NULL);
 	return pages;
 }
 
